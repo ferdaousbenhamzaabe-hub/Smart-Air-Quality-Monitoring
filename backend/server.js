@@ -3,19 +3,22 @@ const cors = require('cors');
 const env = require('./src/config/env');
 const connectDB = require('./src/config/db');
 const authRoutes = require('./src/routes/auth.routes');
+const nodeRoutes = require('./src/routes/node.routes');
+const { connectMqtt } = require('./src/services/mqtt.service');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Routes
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'smart-air-backend', timestamp: new Date().toISOString() });
 });
 app.use('/api/auth', authRoutes);
+app.use('/api/nodes', nodeRoutes);
 
 async function start() {
   await connectDB();
+  connectMqtt();
   app.listen(env.PORT, () => {
     console.log(`[API] Serveur démarré sur http://localhost:${env.PORT}`);
   });
