@@ -1,6 +1,4 @@
-# Diagramme de cas d'utilisation — Sujet 14
-
-```@startuml
+@startuml
 left to right direction
 skinparam packageStyle rectangle
 skinparam actorStyle awesome
@@ -50,4 +48,3 @@ admin --> UC11
 admin --> UC12
 
 @enduml
-```
