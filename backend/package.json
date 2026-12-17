@@ -1,0 +1,23 @@
+{
+  "name": "smart-air-backend",
+  "version": "1.0.0",
+  "description": "Backend Smart Air Quality Monitoring (Sujet 14 - Équipe B)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "simulate": "node src/services/simulator.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.4.0",
+    "mqtt": "^5.7.0",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}
