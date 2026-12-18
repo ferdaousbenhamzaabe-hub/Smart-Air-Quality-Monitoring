@@ -93,6 +93,65 @@ async function handleTelemetry(raw) {
   }
 }
 
+async function handleStatus(raw) {
+  const status = raw.trim();
+  console.log(`[MQTT] Status reçu: ${status}`);
+  if (status === 'offline') {
+    // Récupérer le dernier deviceId connu (celui qui a publié le plus récemment)
+    const latest = await Measurement.findOne().sort({ timestamp: -1 });
+    if (!latest) return;
+
+    const sensor = await ZoneSensor.findOne({ deviceId: latest.deviceId });
+    if (sensor) {
+      sensor.status = 'offline';
+      await sensor.save();
+    }
+
+    const recent = await Alert.findOne({
+      deviceId: latest.deviceId,
+      type: 'OFFLINE',
+      timestamp: { $gte: new Date(Date.now() - 30000) },
+    });
+    if (!recent) {
+      await Alert.create({
+        deviceId: latest.deviceId,
+        zone: latest.zone,
+        type: 'OFFLINE',
+        severity: 'moyen',
+        message: `Nœud ${latest.deviceId} hors ligne`,
+      });
+    }
+  }
+}
+
+async function handleAlert(raw) {
+  let alertData;
+  try {
+    alertData = JSON.parse(raw);
+  } catch (e) {
+    console.warn('[MQTT] Alerte JSON invalide ignorée:', raw);
+    return;
+  }
+
+  if (!alertData.deviceId) return;
+
+  const recent = await Alert.findOne({
+    deviceId: alertData.deviceId,
+    type: alertData.type || 'AIR_QUALITY',
+    timestamp: { $gte: new Date(Date.now() - 10000) },
+  });
+  if (recent) return; // déjà créée par handleTelemetry
+
+  await Alert.create({
+    deviceId: alertData.deviceId,
+    zone: alertData.zone || 'Zone inconnue',
+    type: alertData.type || 'AIR_QUALITY',
+    severity: alertData.severity || 'mauvais',
+    message: alertData.message || 'Qualité de l\'air mauvaise',
+  });
+  console.log(`[MQTT] Alerte créée depuis topic alerts: ${alertData.deviceId}`);
+}
+
 function connectMqtt() {
   if (client) return client;
 
@@ -111,32 +170,16 @@ function connectMqtt() {
 
   client.on('message', async (topic, message) => {
     const raw = message.toString();
-    if (topic === TOPICS.TELEMETRY) {
-      try {
+    try {
+      if (topic === TOPICS.TELEMETRY) {
         await handleTelemetry(raw);
-      } catch (err) {
-        console.error('[MQTT] Erreur traitement telemetry:', err);
+      } else if (topic === TOPICS.STATUS) {
+        await handleStatus(raw);
+      } else if (topic === TOPICS.ALERTS) {
+        await handleAlert(raw);
       }
-    } else if (topic === TOPICS.STATUS) {
-      const status = raw.trim();
-      console.log(`[MQTT] Status reçu: ${status}`);
-      if (status === 'offline') {
-        const latest = await Measurement.findOne().sort({ timestamp: -1 });
-        if (latest) {
-          await Alert.create({
-            deviceId: latest.deviceId,
-            zone: latest.zone,
-            type: 'OFFLINE',
-            severity: 'moyen',
-            message: `Nœud ${latest.deviceId} hors ligne`,
-          });
-          const sensor = await ZoneSensor.findOne({ deviceId: latest.deviceId });
-          if (sensor) {
-            sensor.status = 'offline';
-            await sensor.save();
-          }
-        }
-      }
+    } catch (err) {
+      console.error('[MQTT] Erreur traitement message:', err);
     }
   });
 

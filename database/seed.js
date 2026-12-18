@@ -1,5 +1,5 @@
-// Seed ADMIN + nœud de démonstration
-// Lancer depuis n'importe où : node database/seed.js (ou node ../database/seed.js depuis backend/)
+// Seed ADMIN + 3 nœuds de démonstration
+// Lancer : node database/seed.js
 const path = require('path');
 const backendDir = path.resolve(__dirname, '../backend');
 
@@ -41,20 +41,28 @@ async function run() {
     console.log(`[SEED] ADMIN créé : ${admin.email} (mot de passe : ${ADMIN_PASSWORD})`);
   }
 
-  const nodeExists = await ZoneSensor.findOne({ deviceId: 'air-node-01' });
-  if (!nodeExists) {
-    await ZoneSensor.create({
-      deviceId: 'air-node-01',
-      name: 'Capteur Air Entrée Nord',
-      zone: 'Zone A',
-      thresholds: { pm25GoodMax: 15, pm25ModerateMax: 35, co2GoodMax: 800, co2ModerateMax: 1200 },
-      ledState: 'OFF',
-      lastIndex: 'bon',
-      status: 'offline',
-    });
-    console.log('[SEED] Nœud air-node-01 créé (Zone A)');
-  } else {
-    console.log('[SEED] Nœud air-node-01 déjà présent');
+  const demoNodes = [
+    { deviceId: 'air-node-01', name: 'Capteur Air Entrée Nord', zone: 'Zone A - Salle TP' },
+    { deviceId: 'air-node-02', name: 'Capteur Couloir Central', zone: 'Zone B - Couloir' },
+    { deviceId: 'air-node-03', name: 'Capteur Bibliothèque',    zone: 'Zone C - Bibliothèque' },
+  ];
+
+  for (const dn of demoNodes) {
+    const exists = await ZoneSensor.findOne({ deviceId: dn.deviceId });
+    if (!exists) {
+      await ZoneSensor.create({
+        deviceId: dn.deviceId,
+        name: dn.name,
+        zone: dn.zone,
+        thresholds: { pm25GoodMax: 15, pm25ModerateMax: 35, co2GoodMax: 800, co2ModerateMax: 1200 },
+        ledState: 'OFF',
+        lastIndex: 'bon',
+        status: 'offline',
+      });
+      console.log(`[SEED] Nœud ${dn.deviceId} créé (${dn.zone})`);
+    } else {
+      console.log(`[SEED] Nœud ${dn.deviceId} déjà présent`);
+    }
   }
 
   await mongoose.disconnect();
