@@ -5,6 +5,7 @@ const connectDB = require('./src/config/db');
 const authRoutes = require('./src/routes/auth.routes');
 const nodeRoutes = require('./src/routes/node.routes');
 const measurementRoutes = require('./src/routes/measurement.routes');
+const zoneRoutes = require('./src/routes/zone.routes');
 const { connectMqtt } = require('./src/services/mqtt.service');
 
 const app = express();
@@ -17,6 +18,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/nodes', nodeRoutes);
 app.use('/api/measurements', measurementRoutes);
+app.use('/api/zones', zoneRoutes);
 
 async function start() {
   await connectDB();
