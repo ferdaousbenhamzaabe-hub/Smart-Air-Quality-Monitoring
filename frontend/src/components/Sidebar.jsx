@@ -12,6 +12,8 @@ import {
   Wind,
 } from 'lucide-react'
 
+import { useAuth } from '../contexts/AuthContext'
+
 const monitoringLinks = [
   {
     label: 'Dashboard',
@@ -54,6 +56,8 @@ const adminLinks = [
 ]
 
 function Sidebar({ isOpen, onClose }) {
+  const { user } = useAuth()
+
   return (
     <>
       <button
@@ -99,29 +103,33 @@ function Sidebar({ isOpen, onClose }) {
             })}
           </nav>
 
-          <p className="sidebar-section-label admin-label">
-            ADMINISTRATION
-          </p>
+          {user?.role === 'ADMIN' && (
+            <>
+              <p className="sidebar-section-label admin-label">
+                ADMINISTRATION
+              </p>
 
-          <nav className="sidebar-nav">
-            {adminLinks.map((item) => {
-              const Icon = item.icon
+              <nav className="sidebar-nav">
+                {adminLinks.map((item) => {
+                  const Icon = item.icon
 
-              return (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  className={({ isActive }) =>
-                    `sidebar-link ${isActive ? 'active' : ''}`
-                  }
-                  onClick={onClose}
-                >
-                  <Icon size={19} />
-                  <span>{item.label}</span>
-                </NavLink>
-              )
-            })}
-          </nav>
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      className={({ isActive }) =>
+                        `sidebar-link ${isActive ? 'active' : ''}`
+                      }
+                      onClick={onClose}
+                    >
+                      <Icon size={19} />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  )
+                })}
+              </nav>
+            </>
+          )}
         </div>
 
         <div className="sidebar-footer">
