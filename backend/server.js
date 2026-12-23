@@ -8,6 +8,7 @@ const measurementRoutes = require('./src/routes/measurement.routes');
 const zoneRoutes = require('./src/routes/zone.routes');
 const alertRoutes = require('./src/routes/alert.routes');
 const auditRoutes = require('./src/routes/audit.routes');
+const userRoutes = require('./src/routes/user.routes');
 const { connectMqtt } = require('./src/services/mqtt.service');
 
 const app = express();
@@ -23,6 +24,7 @@ app.use('/api/measurements', measurementRoutes);
 app.use('/api/zones', zoneRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/users', userRoutes);
 
 async function start() {
   await connectDB();
