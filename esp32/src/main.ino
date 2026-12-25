@@ -1,181 +1,188 @@
-// Smart Air Quality Monitoring — Sujet 14, Équipe B (ferdaous-mariam)
-// Firmware ESP32 (Wi-Fi + MQTT EMQX) — Mode simulation ou capteurs réels
-// Reconnexion non bloquante (millis()), LWT offline, commande LED
-
 #include <WiFi.h>
 #include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <DHTesp.h>
 
-// ====== Configuration ======
-#define USE_SIMULATED_SENSOR true   // true = valeurs simulées (sans capteur)
-
-const char* WIFI_SSID     = "YOUR_WIFI_SSID";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-
+// ================= WIFI / MQTT =================
+const char* WIFI_SSID = "REMPLACER_PAR_NOM_WIFI";
+const char* WIFI_PASSWORD = "REMPLACER_PAR_MOT_DE_PASSE";
 const char* MQTT_HOST = "broker.emqx.io";
-const int   MQTT_PORT = 1883;
-const char* MQTT_USER = "";          // broker public : vide
-const char* MQTT_PASS = "";
+const uint16_t MQTT_PORT = 1883;
+const char* DEVICE_ID = "air-node-esp32-01";
+const char* ZONE_NAME = "Zone A - Salle TP";
+const char* BASE_TOPIC = "kit-esp32/14/B/ferdaous-mariam";
 
-const char* TEAM_LEVEL = "B";
-const char* TEAM       = "ferdaous-mariam";
+// ================= BROCHES (montage retenu) =================
+const int MQ135_PIN = 34;       // AO via diviseur de tension
+const int DHT_PIN = 4;          // DHT22 module 3 broches
+const int LED_GREEN_PIN = 2;    // LED verte
+const int LED_AMBER_PIN = 18;   // LED orange
+const int LED_RED_PIN = 19;     // LED rouge
+const int BUZZER_PIN = 25;      // buzzer via transistor si nécessaire
 
-String baseTopic;
-String topicTelemetry, topicCommand, topicStatus, topicAlerts;
+// Valeurs initiales à calibrer dans l'air propre.
+const int MQ135_GAS_THRESHOLD = 1400;
+const int MQ135_GOOD_MAX = 1000;
+const int MQ135_MODERATE_MAX = 1400;
+const unsigned long PUBLISH_INTERVAL_MS = 5000;
 
-const char* DEVICE_ID = "air-node-01";
-const char* ZONE      = "Zone A - Salle TP";
+WiFiClient wifiClient;
+PubSubClient mqttClient(wifiClient);
+DHTesp dht;
+unsigned long lastPublish = 0;
+String currentLedState = "GREEN";
+bool commandOverride = false;
 
-// Broche LED (adaptable selon câblage)
-const int LED_PIN = 2;
-const int LED_RED_PIN = 25;
-const int LED_AMBER_PIN = 26;
-const int LED_GREEN_PIN = 27;
+String topic(const char* suffix) {
+  return String(BASE_TOPIC) + "/" + suffix;
+}
 
-WiFiClient espClient;
-PubSubClient mqtt(espClient);
-
-unsigned long lastTelemetry = 0;
-unsigned long lastReconnect = 0;
-const unsigned long TELEMETRY_INTERVAL = 5000;
-const unsigned long RECONNECT_INTERVAL = 5000;
-
-String currentLedState = "OFF";
-
-// ====== Utilitaires ======
-void setLedState(const String& state) {
-  currentLedState = state;
-  // LED simple : HIGH si alerte (RED), sinon LOW
-  digitalWrite(LED_PIN, state == "RED" ? HIGH : LOW);
-
-  // Optionnel : 3 LEDs distinctes
-  digitalWrite(LED_RED_PIN,   state == "RED"   ? HIGH : LOW);
-  digitalWrite(LED_AMBER_PIN, state == "AMBER" ? HIGH : LOW);
+void setLed(const String& state) {
   digitalWrite(LED_GREEN_PIN, state == "GREEN" ? HIGH : LOW);
+  digitalWrite(LED_AMBER_PIN, state == "AMBER" ? HIGH : LOW);
+  digitalWrite(LED_RED_PIN, state == "RED" ? HIGH : LOW);
+  currentLedState = state;
+  digitalWrite(BUZZER_PIN, state == "RED" ? HIGH : LOW);
+}
+
+String classifyMq135(int raw, bool gasDetected) {
+  if (gasDetected || raw > MQ135_MODERATE_MAX) return "mauvais";
+  if (raw > MQ135_GOOD_MAX) return "moyen";
+  return "bon";
+}
+
+String ledForIndex(const String& level) {
+  if (level == "bon") return "GREEN";
+  if (level == "moyen") return "AMBER";
+  return "RED";
+}
+
+void mqttCallback(char* incomingTopic, byte* payload, unsigned int length) {
+  String received;
+  for (unsigned int i = 0; i < length; i++) received += (char)payload[i];
+  String commandTopic = topic("command");
+  if (String(incomingTopic) != commandTopic) return;
+
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, received)) {
+    Serial.println("[MQTT] Commande JSON invalide");
+    return;
+  }
+  const char* target = doc["deviceId"] | "";
+  const char* led = doc["ledState"] | "";
+  if (String(target) != DEVICE_ID) return; // ignorer les commandes des autres nœuds
+  String state = String(led);
+  if (state == "GREEN" || state == "AMBER" || state == "RED" || state == "OFF") {
+    commandOverride = true;
+    setLed(state);
+    Serial.println("[MQTT] Commande LED reçue: " + state);
+  }
+}
+
+void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  Serial.print("[WiFi] Connexion");
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  unsigned long started = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - started < 20000) {
+    delay(500);
+    Serial.print(".");
+  }
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\n[WiFi] Connecté, IP: " + WiFi.localIP().toString());
+  } else {
+    Serial.println("\n[WiFi] Échec; nouvelle tentative plus tard");
+  }
+}
+
+void publishStatus(const char* state) {
+  StaticJsonDocument<192> doc;
+  doc["deviceId"] = DEVICE_ID;
+  doc["status"] = state;
+  doc["timestamp"] = (uint32_t)(millis() / 1000);
+  char buffer[192];
+  serializeJson(doc, buffer);
+  mqttClient.publish(topic("status").c_str(), buffer, true);
+}
+
+void connectMqtt() {
+  if (mqttClient.connected() || WiFi.status() != WL_CONNECTED) return;
+  String clientId = "esp32-" + String(DEVICE_ID) + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+  StaticJsonDocument<128> willDoc;
+  willDoc["deviceId"] = DEVICE_ID;
+  willDoc["status"] = "offline";
+  char willMessage[128];
+  serializeJson(willDoc, willMessage);
+
+  if (mqttClient.connect(clientId.c_str(), topic("status").c_str(), 1, true, willMessage)) {
+    Serial.println("[MQTT] Connecté au broker EMQX");
+    mqttClient.subscribe(topic("command").c_str());
+    publishStatus("online");
+  } else {
+    Serial.printf("[MQTT] Échec connexion, état=%d\n", mqttClient.state());
+  }
 }
 
 void publishTelemetry() {
-  float temperature = 22.4;
-  float humidity    = 48.0;
-  float pm25        = 38.5;
-  int   co2         = 920;
+  int mqRaw = analogRead(MQ135_PIN);
+  bool gasDetected = mqRaw >= MQ135_GAS_THRESHOLD;
+  TempAndHumidity climate = dht.getTempAndHumidity();
+  bool dhtValid = !isnan(climate.temperature) && !isnan(climate.humidity);
 
-  if (USE_SIMULATED_SENSOR) {
-    pm25 = 20.0 + (random(0, 550) / 10.0);   // 20..75
-    co2  = 700 + random(0, 700);              // 700..1400
+  String indexLevel = classifyMq135(mqRaw, gasDetected);
+  if (!commandOverride) setLed(ledForIndex(indexLevel));
+
+  StaticJsonDocument<512> doc;
+  doc["deviceId"] = DEVICE_ID;
+  doc["zone"] = ZONE_NAME;
+  doc["timestamp"] = ""; // le backend attribue l'heure de réception
+  doc["source"] = "real";
+  doc["mq135Raw"] = mqRaw;
+  doc["gasDetected"] = gasDetected;
+  if (dhtValid) {
+    doc["temperature"] = climate.temperature;
+    doc["humidity"] = climate.humidity;
   }
-  // Sinon : lire capteur réel (DHT22, MQ-135, PMS5003) ici
+  doc["indexLevel"] = indexLevel;
+  doc["ledState"] = currentLedState;
 
-  String indexLevel;
-  if (pm25 <= 15.0 && co2 <= 800)      indexLevel = "bon";
-  else if (pm25 <= 35.0 && co2 <= 1200) indexLevel = "moyen";
-  else                                  indexLevel = "mauvais";
-
-  String ledState = (indexLevel == "bon") ? "GREEN"
-                  : (indexLevel == "moyen") ? "AMBER" : "RED";
-
-  String payload = "{";
-  payload += "\"deviceId\":\"" + String(DEVICE_ID) + "\",";
-  payload += "\"zone\":\"" + String(ZONE) + "\",";
-  payload += "\"timestamp\":\"" + String(millis()) + "\","; // idéalement ISO8601
-  payload += "\"source\":\"" + String(USE_SIMULATED_SENSOR ? "simulated" : "real") + "\",";
-  payload += "\"temperature\":" + String(temperature, 1) + ",";
-  payload += "\"humidity\":" + String(humidity, 1) + ",";
-  payload += "\"pm25\":" + String(pm25, 1) + ",";
-  payload += "\"co2\":" + String(co2) + ",";
-  payload += "\"indexLevel\":\"" + indexLevel + "\",";
-  payload += "\"ledState\":\"" + ledState + "\"}";
-
-  mqtt.publish(topicTelemetry.c_str(), payload.c_str());
-  Serial.println("[TELEMETRY] " + payload);
-}
-
-// ====== MQTT callback ======
-void onMqttMessage(char* topic, byte* payload, unsigned int length) {
-  String msg;
-  for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
-
-  if (String(topic) == topicCommand) {
-    // Commande structurée attendue : {"ledState":"RED"} ou "RED"
-    String led = "";
-    if (msg.indexOf("{") >= 0) {
-      int idx = msg.indexOf("\"ledState\"");
-      if (idx >= 0) {
-        int q1 = msg.indexOf("\"", idx + 11);
-        int q2 = msg.indexOf("\"", q1 + 1);
-        if (q1 >= 0 && q2 > q1) led = msg.substring(q1 + 1, q2);
-      }
-    } else {
-      led = msg;
-    }
-
-    if (led == "GREEN" || led == "AMBER" || led == "RED" || led == "OFF") {
-      setLedState(led);
-      Serial.println("[COMMAND] LED -> " + led);
-    } else {
-      Serial.println("[COMMAND] payload invalide ignoré: " + msg);
-    }
-  }
-}
-
-// ====== Reconnexions non bloquantes ======
-void ensureWifi() {
-  if (WiFi.status() == WL_CONNECTED) return;
-  Serial.println("[WIFI] reconnexion...");
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-}
-
-void ensureMqtt() {
-  if (mqtt.connected()) return;
-  unsigned long now = millis();
-  if (now - lastReconnect < RECONNECT_INTERVAL) return;
-  lastReconnect = now;
-
-  Serial.println("[MQTT] tentative de connexion...");
-  String clientId = String("esp32-") + DEVICE_ID;
-  bool ok = mqtt.connect(
-    clientId.c_str(),
-    MQTT_USER, MQTT_PASS,
-    topicStatus.c_str(), 1, true, "offline"
-  );
-  if (ok) {
-    Serial.println("[MQTT] connecté");
-    mqtt.publish(topicStatus.c_str(), "online", true);
-    mqtt.subscribe(topicCommand.c_str());
+  char buffer[512];
+  size_t needed = serializeJson(doc, buffer, sizeof(buffer));
+  if (needed > 0 && mqttClient.publish(topic("telemetry").c_str(), buffer)) {
+    Serial.printf("[SENSOR] MQ135=%d | Gaz=%s | Temp=", mqRaw, gasDetected ? "OUI" : "NON");
+    if (dhtValid) Serial.printf("%.1f C | Humidite=%.1f %%", climate.temperature, climate.humidity);
+    else Serial.print("DHT22 erreur");
+    Serial.printf(" | Index=%s | LED=%s\n", indexLevel.c_str(), currentLedState.c_str());
   } else {
-    Serial.println("[MQTT] échec, code=" + String(mqtt.state()));
+    Serial.println("[MQTT] Publication telemetry échouée");
   }
 }
 
-// ====== Setup ======
 void setup() {
   Serial.begin(115200);
-  pinMode(LED_PIN, OUTPUT);
-  pinMode(LED_RED_PIN, OUTPUT);
-  pinMode(LED_AMBER_PIN, OUTPUT);
+  delay(500);
   pinMode(LED_GREEN_PIN, OUTPUT);
-  setLedState("OFF");
-
-  baseTopic     = String("kit-esp32/14/") + TEAM_LEVEL + "/" + TEAM;
-  topicTelemetry = baseTopic + "/telemetry";
-  topicCommand   = baseTopic + "/command";
-  topicStatus    = baseTopic + "/status";
-  topicAlerts    = baseTopic + "/alerts";
-
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
-  mqtt.setCallback(onMqttMessage);
-  mqtt.setKeepAlive(30);
+  pinMode(LED_AMBER_PIN, OUTPUT);
+  pinMode(LED_RED_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  setLed("OFF");
+  analogReadResolution(12);
+  analogSetPinAttenuation(MQ135_PIN, ADC_11db);
+  dht.setup(DHT_PIN, DHTesp::DHT22);
+  mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+  mqttClient.setCallback(mqttCallback);
+  mqttClient.setBufferSize(512);
+  connectWiFi();
 }
 
-// ====== Loop non bloquant ======
 void loop() {
-  ensureWifi();
-  ensureMqtt();
-  mqtt.loop();
-
-  unsigned long now = millis();
-  if (mqtt.connected() && now - lastTelemetry >= TELEMETRY_INTERVAL) {
-    lastTelemetry = now;
+  if (WiFi.status() != WL_CONNECTED) connectWiFi();
+  if (!mqttClient.connected()) connectMqtt();
+  mqttClient.loop();
+  if (mqttClient.connected() && millis() - lastPublish >= PUBLISH_INTERVAL_MS) {
+    lastPublish = millis();
     publishTelemetry();
   }
+  delay(10);
 }
