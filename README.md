@@ -1,4 +1,4 @@
-# Smart Air Quality Monitoring â€” Sujet 14
+# Smart Air Quality Monitoring Sujet 14
 
 **Ã‰quipe B â€” BinÃ´me : ferdaous-mariam**
 
