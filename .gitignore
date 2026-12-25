@@ -3,3 +3,11 @@ node_modules/
 .DS_Store
 *.log
 dist/
+# Sensitive files
+.admin-test-token
+**/.admin-test-token
+.env.*
+!.env.example
+
+# Local backups
+backup-avant-mq135/
