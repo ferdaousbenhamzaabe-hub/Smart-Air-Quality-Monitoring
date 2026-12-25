@@ -1,3 +1,4 @@
+
 import UsersManagement from './pages/admin/UsersManagement'
 import Audit from './pages/admin/Audit'
 import NodesManagement from './pages/admin/NodesManagement'
@@ -5,7 +6,9 @@ import Alerts from './pages/Alerts'
 import Nodes from './pages/Nodes'
 import NodeDetails from './pages/NodeDetails'
 import ZonesRanking from './pages/ZonesRanking'
+
 import { useEffect, useState } from 'react'
+
 import {
   BrowserRouter,
   Navigate,
@@ -18,7 +21,10 @@ import {
   Activity,
   Bell,
   Cpu,
+  Droplets,
+  FlaskConical,
   MapPinned,
+  Thermometer,
   Users,
   Wind,
 } from 'lucide-react'
@@ -41,6 +47,11 @@ import api from './services/api'
 
 import './App.css'
 
+
+// =====================================================
+// TITRES DES PAGES
+// =====================================================
+
 function getPageTitle(pathname) {
   if (pathname === '/dashboard') return 'Dashboard'
   if (pathname === '/zones-ranking') return 'Classement des zones'
@@ -49,10 +60,15 @@ function getPageTitle(pathname) {
   if (pathname === '/alerts') return 'Alertes'
   if (pathname === '/admin/users') return 'Gestion des utilisateurs'
   if (pathname === '/admin/nodes') return 'Gestion des nœuds'
-  if (pathname === '/admin/audit') return 'Journal d’audit'
+  if (pathname === '/admin/audit') return "Journal d'audit"
 
   return 'Dashboard'
 }
+
+
+// =====================================================
+// PROTECTION DES ROUTES
+// =====================================================
 
 function ProtectedRoute({ children, allowedRoles }) {
   const { isAuthenticated, user } = useAuth()
@@ -67,6 +83,11 @@ function ProtectedRoute({ children, allowedRoles }) {
 
   return children
 }
+
+
+// =====================================================
+// CARTE INDICATEUR
+// =====================================================
 
 function MetricCard({ icon: Icon, label, tone, value, description }) {
   return (
@@ -84,6 +105,11 @@ function MetricCard({ icon: Icon, label, tone, value, description }) {
   )
 }
 
+
+// =====================================================
+// DASHBOARD
+// =====================================================
+
 function DashboardPage() {
   const [stats, setStats] = useState({
     measurements: 0,
@@ -96,13 +122,15 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const [lastUpdate, setLastUpdate] = useState(null)
 
+  // ---------------------------------------------------
+  // RÉCUPÉRATION DES DONNÉES
+  // ---------------------------------------------------
+
   useEffect(() => {
     let active = true
     let requestInProgress = false
 
     const fetchDashboardData = async () => {
-      // Évite de lancer une nouvelle requête si la précédente
-      // n'a pas encore terminé.
       if (requestInProgress) return
 
       requestInProgress = true
@@ -142,6 +170,7 @@ function DashboardPage() {
 
         setLastUpdate(new Date())
         setError('')
+
       } catch (err) {
         console.error('Erreur Dashboard :', err)
 
@@ -151,6 +180,7 @@ function DashboardPage() {
             'Impossible de récupérer les données du serveur.'
           )
         }
+
       } finally {
         requestInProgress = false
 
@@ -160,10 +190,10 @@ function DashboardPage() {
       }
     }
 
-    // Première récupération dès l'ouverture du Dashboard.
+    // Première récupération
     fetchDashboardData()
 
-    // Actualisation automatique toutes les 5 secondes.
+    // Actualisation toutes les 5 secondes
     const interval = setInterval(fetchDashboardData, 5000)
 
     return () => {
@@ -172,15 +202,41 @@ function DashboardPage() {
     }
   }, [])
 
-  // Fonction pour convertir la date en timestamp numérique.
+
+  // ---------------------------------------------------
+  // FONCTIONS UTILITAIRES
+  // ---------------------------------------------------
+
   const getTimestamp = (item) => {
     const timestamp = new Date(item.timestamp).getTime()
 
     return Number.isFinite(timestamp) ? timestamp : 0
   }
 
-  // Graphique : les 20 mesures les plus récentes,
-  // affichées de la plus ancienne à la plus récente.
+  const formatDate = (date) => {
+    if (!date) return 'Non disponible'
+
+    const parsedDate = new Date(date)
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return 'Non disponible'
+    }
+
+    return parsedDate.toLocaleString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  }
+
+
+  // ---------------------------------------------------
+  // GRAPHIQUE PM2.5
+  // ---------------------------------------------------
+
   const chartData = [...measurements]
     .sort((a, b) => getTimestamp(a) - getTimestamp(b))
     .slice(-20)
@@ -192,13 +248,18 @@ function DashboardPage() {
             second: '2-digit',
           })
         : '--:--',
-      pm25: item.pm25 != null && Number.isFinite(Number(item.pm25))
-        ? Number(item.pm25)
-        : null,
+
+      pm25:
+        item.pm25 != null && Number.isFinite(Number(item.pm25))
+          ? Number(item.pm25)
+          : null,
     }))
 
-  // Dernière mesure de chaque capteur.
-  // On trie d'abord les mesures de la plus récente à la plus ancienne.
+
+  // ---------------------------------------------------
+  // DERNIÈRE MESURE DE CHAQUE APPAREIL
+  // ---------------------------------------------------
+
   const latestByDevice = [...measurements]
     .sort((a, b) => getTimestamp(b) - getTimestamp(a))
     .reduce((latest, item) => {
@@ -215,32 +276,52 @@ function DashboardPage() {
     }, [])
     .slice(0, 6)
 
-  // Séparation des mesures réelles et simulées.
-  const realCount = measurements.filter(
+
+  // ---------------------------------------------------
+  // SÉPARATION DES SOURCES
+  // ---------------------------------------------------
+
+  const realMeasurements = measurements.filter(
     (item) => item.source === 'real'
-  ).length
+  )
 
   const simulatedCount = measurements.filter(
     (item) => item.source === 'simulated'
   ).length
 
-  const formatDate = (date) => {
-    if (!date) return 'Non disponible'
+  const realCount = realMeasurements.length
 
-    return new Date(date).toLocaleString('fr-FR', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  }
+
+  // ---------------------------------------------------
+  // DERNIÈRE MESURE DU VÉRITABLE ESP32
+  // ---------------------------------------------------
+
+  const latestRealMeasurement = [...realMeasurements]
+    .sort((a, b) => getTimestamp(b) - getTimestamp(a))[0]
+
+
+  // ---------------------------------------------------
+  // ÉTAT DU MONTAGE PHYSIQUE
+  // ---------------------------------------------------
+
+  const esp32Connected = Boolean(latestRealMeasurement)
+
+  const gasDetected = latestRealMeasurement?.gasDetected
+
+  const ledState = latestRealMeasurement?.ledState
+
+  const airQuality = latestRealMeasurement?.indexLevel
 
   return (
     <div className="dashboard-content">
 
+      {/* =============================================
+          SECTION BIENVENUE
+      ============================================= */}
+
       <section className="welcome-card">
         <div className="welcome-text">
+
           <div className="welcome-label">
             <Activity size={16} />
             PLATEFORME DE SURVEILLANCE
@@ -260,6 +341,7 @@ function DashboardPage() {
           <span className="welcome-status">
             {loading ? 'Connexion aux données...' : 'Surveillance active'}
           </span>
+
         </div>
 
         <div className="welcome-art" aria-hidden="true">
@@ -275,6 +357,11 @@ function DashboardPage() {
         </div>
       </section>
 
+
+      {/* =============================================
+          INDICATEURS GÉNÉRAUX
+      ============================================= */}
+
       <div className="section-heading">
         <div>
           <h2>Vue d'ensemble</h2>
@@ -283,6 +370,7 @@ function DashboardPage() {
       </div>
 
       <section className="metric-grid">
+
         <MetricCard
           icon={Activity}
           label="Mesures récupérées"
@@ -306,15 +394,194 @@ function DashboardPage() {
           value={loading ? '...' : stats.alerts}
           description="Alertes non acquittées"
         />
+
       </section>
+
+
+      {/* =============================================
+          ERREUR SERVEUR
+      ============================================= */}
 
       {error && (
         <p className="dashboard-error">{error}</p>
       )}
 
+
+      {/* =============================================
+          SURVEILLANCE ESP32 PHYSIQUE
+      ============================================= */}
+
+      <div className="section-heading">
+        <div>
+          <h2>Surveillance du montage ESP32 physique</h2>
+          <p>
+            Données provenant exclusivement des capteurs
+            physiques DHT22 et MQ-135.
+          </p>
+        </div>
+      </div>
+
+      <section className="metric-grid">
+
+        <MetricCard
+          icon={Thermometer}
+          label="Température DHT22"
+          tone="orange"
+          value={
+            latestRealMeasurement?.temperature != null
+              ? `${latestRealMeasurement.temperature} °C`
+              : '--'
+          }
+          description="Température réelle"
+        />
+
+        <MetricCard
+          icon={Droplets}
+          label="Humidité DHT22"
+          tone="blue"
+          value={
+            latestRealMeasurement?.humidity != null
+              ? `${latestRealMeasurement.humidity} %`
+              : '--'
+          }
+          description="Humidité réelle"
+        />
+
+        <MetricCard
+          icon={FlaskConical}
+          label="MQ-135"
+          tone="green"
+          value={
+            latestRealMeasurement?.mq135Raw != null
+              ? latestRealMeasurement.mq135Raw
+              : '--'
+          }
+          description="Valeur ADC brute"
+        />
+
+        <MetricCard
+          icon={Activity}
+          label="Détection de gaz"
+          tone="orange"
+          value={
+            !latestRealMeasurement
+              ? '--'
+              : gasDetected
+                ? 'Détecté'
+                : 'Non détecté'
+          }
+          description="État du capteur MQ-135"
+        />
+
+      </section>
+
+
+      {/* =============================================
+          ÉTAT DU MONTAGE ESP32
+      ============================================= */}
+
+      <section className="content-panel">
+
+        <div className="panel-heading">
+          <div>
+            <h3>État du montage ESP32</h3>
+            <p>
+              Dernières données physiques reçues.
+            </p>
+          </div>
+
+          <span
+            className="panel-badge"
+            style={{
+              color: esp32Connected ? '#16865a' : '#c17b24',
+            }}
+          >
+            {esp32Connected ? 'ESP32 connecté' : 'En attente'}
+          </span>
+        </div>
+
+        <div className="integration-list">
+
+          <div className="integration-item">
+            <div className="integration-icon">
+              <Cpu size={19} />
+            </div>
+
+            <div>
+              <strong>Appareil</strong>
+              <span>
+                {latestRealMeasurement?.deviceId || 'Aucun appareil'}
+              </span>
+            </div>
+          </div>
+
+          <div className="integration-item">
+            <div className="integration-icon">
+              <Activity size={19} />
+            </div>
+
+            <div>
+              <strong>Qualité de l'air</strong>
+              <span>{airQuality || '--'}</span>
+            </div>
+          </div>
+
+          <div className="integration-item">
+            <div className="integration-icon">
+              <Wind size={19} />
+            </div>
+
+            <div>
+              <strong>État de la LED</strong>
+              <span>{ledState || '--'}</span>
+            </div>
+          </div>
+
+          <div className="integration-item">
+            <div className="integration-icon">
+              <FlaskConical size={19} />
+            </div>
+
+            <div>
+              <strong>Détection de gaz</strong>
+              <span>
+                {!latestRealMeasurement
+                  ? '--'
+                  : gasDetected
+                    ? 'Gaz détecté'
+                    : 'Aucun gaz détecté'}
+              </span>
+            </div>
+          </div>
+
+          <div className="integration-item">
+            <div className="integration-icon">
+              <Activity size={19} />
+            </div>
+
+            <div>
+              <strong>Dernière réception</strong>
+              <span>
+                {latestRealMeasurement
+                  ? formatDate(latestRealMeasurement.timestamp)
+                  : 'Aucune mesure'}
+              </span>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+
+      {/* =============================================
+          GRAPHIQUE ET INTÉGRATIONS
+      ============================================= */}
+
       <section className="dashboard-bottom">
 
         <article className="content-panel chart-panel">
+
           <div className="panel-heading">
             <div>
               <h3>Évolution des particules PM2.5</h3>
@@ -327,13 +594,20 @@ function DashboardPage() {
           </div>
 
           {chartData.some((item) => item.pm25 !== null) ? (
+
             <div className="chart-container">
+
               <ResponsiveContainer width="100%" height="100%">
+
                 <LineChart
                   data={chartData}
                   margin={{ top: 15, right: 15, left: 0, bottom: 5 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#edf0f5" />
+
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#edf0f5"
+                  />
 
                   <XAxis
                     dataKey="time"
@@ -367,11 +641,17 @@ function DashboardPage() {
                     activeDot={{ r: 6 }}
                     connectNulls
                   />
+
                 </LineChart>
+
               </ResponsiveContainer>
+
             </div>
+
           ) : (
+
             <div className="empty-state">
+
               <div className="empty-state-icon">
                 <Activity size={29} />
               </div>
@@ -385,10 +665,13 @@ function DashboardPage() {
               <p>
                 Les données PM2.5 apparaîtront ici lorsqu'elles seront disponibles.
               </p>
+
             </div>
+
           )}
 
           <div className="source-summary">
+
             <span>
               <i className="source-dot real-dot" />
               Réelles : <strong>{realCount}</strong>
@@ -398,10 +681,16 @@ function DashboardPage() {
               <i className="source-dot simulated-dot" />
               Simulées : <strong>{simulatedCount}</strong>
             </span>
+
           </div>
+
         </article>
 
+
+        {/* INTÉGRATIONS */}
+
         <article className="content-panel">
+
           <div className="panel-heading">
             <div>
               <h3>État des intégrations</h3>
@@ -410,6 +699,7 @@ function DashboardPage() {
           </div>
 
           <div className="integration-list">
+
             <div className="integration-item">
               <div className="integration-icon">
                 <Users size={19} />
@@ -442,6 +732,7 @@ function DashboardPage() {
                 <span>Suivi des équipements</span>
               </div>
             </div>
+
           </div>
 
           <div
@@ -452,6 +743,7 @@ function DashboardPage() {
               gap: '7px',
             }}
           >
+
             <span
               style={{
                 display: 'flex',
@@ -459,6 +751,7 @@ function DashboardPage() {
                 gap: '8px',
               }}
             >
+
               <span
                 style={{
                   width: '9px',
@@ -471,6 +764,7 @@ function DashboardPage() {
               />
 
               Actualisation automatique : toutes les 5 secondes
+
             </span>
 
             <span>
@@ -479,25 +773,41 @@ function DashboardPage() {
                 ? lastUpdate.toLocaleTimeString('fr-FR')
                 : 'En attente'}
             </span>
+
           </div>
+
         </article>
+
       </section>
 
+
+      {/* =============================================
+          TABLEAU DES DERNIÈRES MESURES
+      ============================================= */}
+
       <section className="content-panel measurements-panel">
+
         <div className="panel-heading">
+
           <div>
             <h3>Dernières mesures par capteur</h3>
-            <p>Les dernières données reçues pour chaque appareil.</p>
+            <p>
+              Les dernières données reçues pour chaque appareil.
+            </p>
           </div>
 
           <span className="panel-badge">
             {latestByDevice.length} capteur(s)
           </span>
+
         </div>
 
         {latestByDevice.length > 0 ? (
+
           <div className="table-wrapper">
+
             <table className="measurements-table">
+
               <thead>
                 <tr>
                   <th>Appareil</th>
@@ -512,22 +822,31 @@ function DashboardPage() {
               </thead>
 
               <tbody>
+
                 {latestByDevice.map((item) => (
+
                   <tr key={item._id || item.deviceId}>
+
                     <td>{item.deviceId || '—'}</td>
+
                     <td>{item.zone || '—'}</td>
+
                     <td>{item.pm25 ?? '—'}</td>
+
                     <td>{item.co2 ?? '—'}</td>
+
                     <td>
                       {item.temperature != null
                         ? `${item.temperature} °C`
                         : '—'}
                     </td>
+
                     <td>
                       <span className={`quality-badge ${item.indexLevel || ''}`}>
                         {item.indexLevel || '—'}
                       </span>
                     </td>
+
                     <td>
                       <span className={`source-badge ${item.source || ''}`}>
                         {item.source === 'real'
@@ -537,61 +856,97 @@ function DashboardPage() {
                             : '—'}
                       </span>
                     </td>
+
                     <td>{formatDate(item.timestamp)}</td>
+
                   </tr>
+
                 ))}
+
               </tbody>
+
             </table>
+
           </div>
+
         ) : (
+
           <div className="empty-state">
+
             <strong>
               {loading ? 'Chargement...' : 'Aucune mesure disponible'}
             </strong>
-            <p>Les dernières mesures apparaîtront ici.</p>
+
+            <p>
+              Les dernières mesures apparaîtront ici.
+            </p>
+
           </div>
+
         )}
+
       </section>
+
     </div>
   )
 }
 
+
+// =====================================================
+// PAGE PLACEHOLDER
+// =====================================================
+
 function PlaceholderPage({ title, description, icon: Icon }) {
   return (
     <section className="placeholder-panel">
+
       <div className="placeholder-icon">
         <Icon size={34} />
       </div>
 
       <h2>{title}</h2>
+
       <p>{description}</p>
 
-      <span className="panel-badge">Page à développer</span>
+      <span className="panel-badge">
+        Page à développer
+      </span>
+
     </section>
   )
 }
+
+
+// =====================================================
+// LAYOUT PRINCIPAL
+// =====================================================
 
 function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const location = useLocation()
+
   const pageTitle = getPageTitle(location.pathname)
 
   return (
     <div className="app-shell">
+
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
 
       <div className="app-main">
+
         <Navbar
           pageTitle={pageTitle}
           onMenuClick={() => setSidebarOpen(!sidebarOpen)}
         />
 
         <main className="main-content">
+
           <div className="page-heading">
+
             <div>
               <span className="page-eyebrow">
                 SMART AIR QUALITY MONITORING
@@ -600,10 +955,10 @@ function AppLayout() {
               <h1>{pageTitle}</h1>
             </div>
 
-            
           </div>
 
           <Routes>
+
             <Route
               path="/"
               element={<Navigate to="/dashboard" replace />}
@@ -615,67 +970,81 @@ function AppLayout() {
             />
 
             <Route
-  path="/zones-ranking"
-  element={<ZonesRanking />}
-/>
+              path="/zones-ranking"
+              element={<ZonesRanking />}
+            />
 
             <Route
-  path="/nodes"
-  element={<Nodes />}
-/>
+              path="/nodes"
+              element={<Nodes />}
+            />
 
             <Route
-  path="/nodes/:id"
-  element={<NodeDetails />}
-/>
+              path="/nodes/:id"
+              element={<NodeDetails />}
+            />
 
-<Route
-  path="/alerts"
-  element={<Alerts />}
-/>
             <Route
-  path="/admin/users"
-  element={
-    <ProtectedRoute allowedRoles={['ADMIN']}>
-      <UsersManagement />
-    </ProtectedRoute>
-  }
-/>
-            <Route
-  path="/admin/nodes"
-  element={
-    <ProtectedRoute allowedRoles={['ADMIN']}>
-      <NodesManagement />
-    </ProtectedRoute>
-  }
-/>
+              path="/alerts"
+              element={<Alerts />}
+            />
 
-           <Route
-  path="/admin/audit"
-  element={
-    <ProtectedRoute allowedRoles={['ADMIN']}>
-      <Audit />
-    </ProtectedRoute>
-  }
-/>
+            <Route
+              path="/admin/users"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <UsersManagement />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin/nodes"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <NodesManagement />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin/audit"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <Audit />
+                </ProtectedRoute>
+              }
+            />
 
             <Route
               path="*"
               element={<Navigate to="/dashboard" replace />}
             />
+
           </Routes>
+
         </main>
+
       </div>
+
     </div>
   )
 }
+
+
+// =====================================================
+// APPLICATION PRINCIPALE
+// =====================================================
 
 function App() {
   const { isAuthenticated } = useAuth()
 
   return (
+
     <BrowserRouter>
+
       <Routes>
+
         <Route
           path="/login"
           element={
@@ -693,8 +1062,11 @@ function App() {
             </ProtectedRoute>
           }
         />
+
       </Routes>
+
     </BrowserRouter>
+
   )
 }
 
