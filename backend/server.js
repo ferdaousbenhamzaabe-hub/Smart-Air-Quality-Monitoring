@@ -1,5 +1,4 @@
-
-const express = require('express')
+﻿const express = require('express')
 const cors = require('cors')
 const env = require('./src/config/env')
 const connectDB = require('./src/config/db')
@@ -20,7 +19,7 @@ const app = express()
 app.use(cors())
 app.use(express.json())
 
-// Vérification du serveur
+// Health check
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -29,7 +28,7 @@ app.get('/api/health', (req, res) => {
   })
 })
 
-// Routes API
+// API routes
 app.use('/api/auth', authRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/nodes', nodeRoutes)
@@ -38,17 +37,17 @@ app.use('/api/zones', zoneRoutes)
 app.use('/api/alerts', alertRoutes)
 app.use('/api/audit', auditRoutes)
 
-// Démarrage du serveur
+// Server startup
 async function start() {
   try {
     await connectDB()
     connectMqtt()
 
     app.listen(env.PORT, () => {
-      console.log(`[API] Serveur démarré sur http://localhost:${env.PORT}`)
+      console.log(`[API] Server started on http://localhost:${env.PORT}`)
     })
   } catch (err) {
-    console.error('[API] Erreur de démarrage :', err)
+    console.error('[API] Startup error:', err)
     process.exit(1)
   }
 }
