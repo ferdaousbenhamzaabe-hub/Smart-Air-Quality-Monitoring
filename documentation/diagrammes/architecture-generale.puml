@@ -1,0 +1,49 @@
+@startuml
+title Architecture générale — Smart Air Quality Monitoring (Sujet 14)
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+package "ESP32 / Simulateur Node.js" as DEVICE {
+  component "Mode : source = simulated | real" as MODE
+  component "Capteur / Générateur\n(PM2.5, CO2, temp., humidité)" as SENSOR
+  component "LED / Actionneur\n(GREEN | AMBER | RED | OFF)" as LED
+}
+cloud "Broker MQTT public\nEMQX (broker.emqx.io:1883)" as MQTT {
+  queue "kit-esp32/14/B/ferdaous-mariam/telemetry" as T_TELEMETRY
+  queue "kit-esp32/14/B/ferdaous-mariam/status (LWT)" as T_STATUS
+  queue "kit-esp32/14/B/ferdaous-mariam/command" as T_COMMAND
+  queue "kit-esp32/14/B/ferdaous-mariam/alerts" as T_ALERTS
+}
+package "Frontend React\n(Vite / Recharts)" as FRONT {
+  component "AuthContext (JWT)" as AUTH
+  component "Pages\nDashboard, Ranking, Alerts, Admin" as PAGES
+}
+package "Backend Node.js / Express\n(port 5000)" as BACK {
+  component "API REST\n(JWT, bcrypt, rôles)" as API
+  component "Client MQTT\n(abonnement telemetry/status/alerts)" as MQTTCLIENT
+  component "Services métier\n(indexLevel, recommandations)" as SERVICES
+}
+database "MongoDB Atlas\n(base smart_air)" as DB {
+  folder "measurements" as C_MEAS
+  folder "zones_sensors" as C_ZONES
+  folder "alerts" as C_ALERTS
+  folder "audit_logs" as C_AUDIT
+  folder "users" as C_USERS
+}
+
+SENSOR --> T_TELEMETRY : publie mesures JSON\nsource = simulated|real
+MODE --> T_STATUS : LWT online/offline
+T_COMMAND --> LED : commande ledState
+T_ALERTS --> BACK : alertes qualité
+T_TELEMETRY --> MQTTCLIENT
+T_STATUS --> MQTTCLIENT
+T_ALERTS --> MQTTCLIENT
+MQTTCLIENT --> SERVICES : mesures reçues
+SERVICES --> DB : insère / met à jour
+API --> DB : requêtes REST\n(index composés, agrégations)
+FRONT --> API : fetch + JWT
+AUTH --> PAGES : token + rôle
+API --> T_COMMAND : publie commande LED
+
+@enduml

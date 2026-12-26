@@ -1,0 +1,33 @@
+@startuml
+title Séquence — Mesure (publication MQTT → stockage MongoDB → interface)
+autonumber
+participant "Simulateur / ESP32" as Device
+participant "EMQX\n(broker.emqx.io)" as MQTT
+participant "Backend\n(mqtt.service)" as Backend
+database "MongoDB Atlas" as DB
+participant "Frontend React" as Front
+
+Device -> MQTT : PUBLISH telemetry\n{ deviceId, zone, timestamp,\nsource, temp, hum, pm25, co2,\nindexLevel, ledState }
+MQTT -> Backend : message sur topic telemetry
+Backend -> Backend : JSON.parse + validation\n(champs requis)
+Backend -> DB : ZoneSensor.findOne({ deviceId })
+DB --> Backend : thresholds du nœud
+Backend -> Backend : computeIndexLevel(pm25, co2, thresholds)\nbon | moyen | mauvais\nledState = GREEN | AMBER | RED
+Backend -> DB : Measurement.create(...)
+DB --> Backend : mesure enregistrée
+Backend -> DB : ZoneSensor.updateOne\n(lastIndex, ledState, status="online", lastSeenAt)
+DB --> Backend : ok
+
+alt indexLevel == "mauvais"
+  Backend -> DB : Alert.create(type="AIR_QUALITY", severity="mauvais")
+  DB --> Backend : alerte créée
+  Backend -> MQTT : PUBLISH command\n{ deviceId, ledState: "RED" }
+  MQTT -> Device : commande LED
+end
+
+Front -> Backend : GET /api/measurements/latest\nAuthorization: Bearer JWT
+Backend -> DB : aggregate ($sort, $group par deviceId, $sort zone)
+DB --> Backend : dernières mesures
+Backend --> Front : JSON (source = simulated|real)
+Front -> Front : affiche indice + badge REAL/SIMULATED\n+ état LED
+@enduml

@@ -2,7 +2,7 @@
 
 Application frontend du projet **Smart Air Quality Monitoring — Sujet 14, Équipe B**.
 
-Cette interface permet de consulter la qualité de l'air par zone, de suivre les mesures des capteurs et de gérer les fonctionnalités selon le rôle de l'utilisateur connecté.
+Cette interface permet de surveiller la qualité de l'air, de consulter les mesures des capteurs, de suivre les zones et de gérer les fonctionnalités selon le rôle de l'utilisateur connecté.
 
 ## 1. Technologies utilisées
 
@@ -23,19 +23,17 @@ Cette interface permet de consulter la qualité de l'air par zone, de suivre les
 - Consultation du classement des zones.
 - Consultation des alertes.
 - Consultation des détails d'un nœud.
-- Envoi de commandes autorisées aux nœuds.
 
 ### Administrateur (ADMIN)
-
-En plus des fonctionnalités utilisateur :
 
 - Gestion des utilisateurs.
 - Gestion des nœuds.
 - Consultation du journal d'audit.
+- Accès aux fonctionnalités autorisées selon son rôle.
 
 ## 3. Installation
 
-Depuis le dossier du projet :
+Depuis la racine du projet :
 
 ```bash
 cd frontend
@@ -44,7 +42,7 @@ npm install
 
 ## 4. Configuration de l'API
 
-Créer ou vérifier le fichier `.env` dans le dossier `frontend/`.
+Créer un fichier `.env` local dans le dossier `frontend/` avec la variable suivante :
 
 ```env
 VITE_API_URL=http://localhost:5000/api
@@ -53,6 +51,8 @@ VITE_API_URL=http://localhost:5000/api
 Cette variable définit l'adresse de l'API backend utilisée par Axios.
 
 Si le backend utilise une autre adresse ou un autre port, adapter cette valeur.
+
+**Important :** le fichier `.env` est une configuration locale et ne doit pas être publié sur GitHub.
 
 ## 5. Lancement en développement
 
@@ -70,13 +70,13 @@ Le backend doit également être démarré pour utiliser les fonctionnalités n�
 
 ## 6. Compilation pour la production
 
-Pour générer la version de production :
+Générer la version de production :
 
 ```bash
 npm run build
 ```
 
-Pour prévisualiser le résultat du build :
+Prévisualiser le résultat :
 
 ```bash
 npm run preview
@@ -112,7 +112,7 @@ frontend/
 │   ├── App.css
 │   ├── index.css
 │   └── main.jsx
-├── .env
+├── index.html
 ├── package.json
 └── vite.config.js
 ```
@@ -121,14 +121,19 @@ frontend/
 
 Le frontend communique avec le backend à travers les routes REST.
 
-Le fichier `src/services/api.js` centralise la configuration Axios et l'ajout du token JWT aux requêtes authentifiées.
+- `src/services/api.js` centralise la configuration Axios et l'ajout du token JWT aux requêtes authentifiées.
+- `src/contexts/AuthContext.jsx` gère l'état d'authentification de l'utilisateur.
+- Les pages sont organisées selon leurs fonctionnalités.
+- Le dossier `pages/admin/` regroupe les interfaces d'administration.
 
-Le contexte `AuthContext.jsx` gère l'état d'authentification de l'utilisateur.
+## 9. Dépendances
 
-Les pages sont organisées selon leurs fonctionnalités, avec un dossier `admin/` réservé aux interfaces d'administration.
+Le frontend dépend du backend et de la base de données MongoDB pour l'authentification, les mesures, les nœuds, les alertes et les données du classement.
 
-## 9. Remarque
+Pour utiliser l'application complètement, le backend et MongoDB doivent être configurés et opérationnels.
 
-Le frontend dépend du backend pour l'authentification, les mesures, les nœuds, les alertes et les données du classement.
+## 10. Équipe du projet
 
-Pour utiliser l'application complètement, le backend et la base de données MongoDB doivent être configurés et opérationnels.
+**Maryam Laftit et Ferdaous Benhamza**
+
+Projet : Smart Air Quality Monitoring — Sujet 14, Équipe B.
