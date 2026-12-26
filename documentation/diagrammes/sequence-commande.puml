@@ -1,0 +1,33 @@
+@startuml
+title Séquence — Commande LED (React → API REST → MQTT → LED → retour d'état)
+autonumber
+actor "Utilisateur\n(ADMIN ou USER propriétaire)" as User
+participant "Frontend React" as Front
+participant "Backend API\nPOST /api/nodes/:id/command" as API
+participant "Middleware auth\nJWT + authorize" as Auth
+database "MongoDB Atlas" as DB
+participant "EMQX\n(broker.emqx.io)" as MQTT
+participant "Simulateur / ESP32" as Device
+
+User -> Front : clique "RED" (ou GREEN/AMBER/OFF)
+Front -> API : POST /api/nodes/:id/command\nAuthorization: Bearer JWT\n{ ledState: "RED" }
+API -> Auth : vérifier JWT + rôle
+Auth --> API : req.user { userId, role }
+API -> DB : ZoneSensor.findById(id)
+DB --> API : nœud + owner
+
+alt USER et owner != req.user.userId
+  API --> Front : 403 Forbidden\n"Vous ne pouvez pas commander ce nœud"
+  Front --> User : message d'erreur
+else autorisé
+  API -> API : valider ledState\n(GREEN, AMBER, RED, OFF)
+  API -> MQTT : PUBLISH command\n{ deviceId, ledState, timestamp }
+  MQTT -> Device : commande reçue
+  Device -> Device : applique ledState\n(LED simulée ou réelle)
+  Device -> MQTT : PUBLISH telemetry\nprochaine mesure avec ledState à jour
+  API -> DB : ZoneSensor.updateOne({ ledState })
+  API -> DB : AuditLog.create(COMMAND_LED_ALERT)
+  API --> Front : 200 OK\n{ message, deviceId, ledState }
+  Front --> User : feedback visuel (LED / badge)
+end
+@enduml

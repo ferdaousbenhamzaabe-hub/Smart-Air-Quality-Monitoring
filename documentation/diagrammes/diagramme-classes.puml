@@ -1,0 +1,78 @@
+@startuml
+title Diagramme de classes — Smart Air Quality Monitoring (Sujet 14)
+skinparam classAttributeIconSize 0
+
+class User {
+  +ObjectId _id
+  +String email
+  +String passwordHash
+  +String name
+  +String role
+  +Date createdAt
+}
+
+class ZoneSensor {
+  +ObjectId _id
+  +String deviceId
+  +String name
+  +String zone
+  +Thresholds thresholds
+  +String ledState
+  +String lastIndex
+  +String status
+  +ObjectId owner
+  +Date lastSeenAt
+}
+
+class Thresholds {
+  +Number pm25GoodMax
+  +Number pm25ModerateMax
+  +Number co2GoodMax
+  +Number co2ModerateMax
+}
+
+class Measurement {
+  +ObjectId _id
+  +String deviceId
+  +String zone
+  +Date timestamp
+  +String source
+  +Number temperature
+  +Number humidity
+  +Number pm25
+  +Number co2
+  +String indexLevel
+  +String ledState
+}
+
+class Alert {
+  +ObjectId _id
+  +String deviceId
+  +String zone
+  +String type
+  +String severity
+  +String message
+  +Date timestamp
+  +Boolean acknowledged
+  +ObjectId acknowledgedBy
+  +Date acknowledgedAt
+}
+
+class AuditLog {
+  +ObjectId _id
+  +ObjectId userId
+  +String action
+  +String target
+  +Mixed details
+  +Date timestamp
+  +String ip
+}
+
+User "1" -- "0..*" ZoneSensor : owner
+ZoneSensor "1" *-- "1" Thresholds : contient
+ZoneSensor "1" -- "0..*" Measurement : deviceId
+ZoneSensor "1" -- "0..*" Alert : déclenche
+User "1" -- "0..*" Alert : acquitte
+User "1" -- "0..*" AuditLog : effectue
+
+@enduml

@@ -1,0 +1,83 @@
+@startuml
+title Schéma des collections et index MongoDB — base smart_air
+left to right direction
+skinparam classAttributeIconSize 0
+
+package "MongoDB Atlas — base smart_air" {
+  class users <<collection>> {
+    _id: ObjectId
+    name: String
+    email: String
+    role: ADMIN | USER
+    createdAt: Date
+    email: String (unique)
+    passwordHash: String (bcrypt)
+  }
+
+  class zones_sensors <<collection>> {
+    _id: ObjectId
+    name: String
+    zone: String
+    thresholds: Object
+    ledState: String
+    lastIndex: String
+    status: String
+    owner: ObjectId
+    lastSeenAt: Date
+    deviceId: String (unique)
+  }
+
+  class measurements <<collection>> {
+    _id: ObjectId
+    deviceId: String
+    zone: String
+    timestamp: Date
+    source: real | simulated
+    temperature: Number
+    humidity: Number
+    pm25: Number
+    co2: Number
+    indexLevel: bon | moyen | mauvais
+    ledState: String
+  }
+
+  class alerts <<collection>> {
+    _id: ObjectId
+    deviceId: String
+    zone: String
+    type: String
+    severity: bon | moyen | mauvais
+    message: String
+    timestamp: Date
+    acknowledged: Boolean
+    acknowledgedBy: ObjectId
+    acknowledgedAt: Date
+  }
+
+  class audit_logs <<collection>> {
+    _id: ObjectId
+    userId: ObjectId
+    action: String
+    target: String
+    details: Mixed
+    timestamp: Date
+    ip: String
+  }
+}
+
+users "1" -- "0..*" zones_sensors : owner
+users "1" -- "0..*" audit_logs : userId
+zones_sensors "1" -- "0..*" measurements : deviceId
+zones_sensors "1" -- "0..*" alerts : deviceId
+users "1" -- "0..*" alerts : acknowledgedBy
+
+note right of users
+  Index composés obligatoires :
+  - measurements : { deviceId: 1, timestamp: -1 }
+  - measurements : { zone: 1, timestamp: -1 }
+  - alerts : { deviceId: 1, timestamp: -1 }
+  - alerts : { acknowledged: 1, timestamp: -1 }
+  - audit_logs : { userId: 1, timestamp: -1 }
+  - zones_sensors : { deviceId: 1 } unique
+end note
+@enduml
