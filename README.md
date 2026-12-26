@@ -1,7 +1,6 @@
 # Smart Air Quality Monitoring — Sujet 14
 
-**Équipe B — Binôme : Ferdaous benhamza & Maryam laftit**
-
+**Équipe B – Binôme : Maryam Laftit et Ferdaous Benhamza**
 ## 1. Présentation du projet
 
 Smart Air Quality Monitoring est un système intelligent de surveillance de la qualité de l'air par zones. Il permet de collecter, traiter et visualiser les mesures environnementales en temps réel.
