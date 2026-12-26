@@ -1,263 +1,290 @@
-# Smart Air Quality Monitoring â€” Sujet 14
+# Smart Air Quality Monitoring — Sujet 14
 
-**Ã‰quipe B â€” BinÃ´me : ferdaous-mariam**
+**Équipe B — Binôme : Ferdaous benhamza & Maryam laftit**
 
-SystÃ¨me de surveillance de la qualitÃ© de l'air par zones avec :
-- mesures MQTT (PM2.5, CO2, tempÃ©rature, humiditÃ©) en temps rÃ©el
-- indice pÃ©dagogique **bon / moyen / mauvais**
-- classement des zones + recommandations d'aÃ©ration
-- alertes qualitÃ© de l'air et hors ligne (LWT)
-- pilotage d'une LED d'alerte Ã  distance
-- backend REST sÃ©curisÃ© (JWT + bcrypt + rÃ´les `ADMIN`/`USER`)
-- journal d'audit
-- mode `simulated` (sans matÃ©riel) et `real` (ESP32 + capteurs)
+## 1. Présentation du projet
 
----
+Smart Air Quality Monitoring est un système intelligent de surveillance de la qualité de l'air par zones. Il permet de collecter, traiter et visualiser les mesures environnementales en temps réel.
 
-## 1. PrÃ©requis
+Le système propose les fonctionnalités suivantes :
 
-- **Node.js 18+**
-- **MongoDB Atlas** (cluster M0 gratuit) â€” ou MongoDB local
-- **Git**
-- Compte **EMQX public** (`broker.emqx.io`) â€” aucun login nÃ©cessaire
-- *(optionnel pour la dÃ©mo matÃ©rielle)* ESP32 DevKit + LED + capteurs
+- Collecte des mesures environnementales via MQTT.
+- Surveillance de la température et de l'humidité.
+- Suivi des indicateurs de qualité de l'air (PM2.5, CO2 en mode simulé et données du MQ-135 en mode réel).
+- Classification de la qualité de l'air : **bon / moyen / mauvais**.
+- Classement des zones selon leur qualité de l'air.
+- Génération d'alertes en cas de mauvaise qualité de l'air ou de déconnexion d'un nœud.
+- Pilotage à distance des LED d'alerte.
+- Authentification sécurisée avec JWT et bcrypt.
+- Gestion des rôles ADMIN et USER.
+- Journalisation des actions sensibles.
+- Deux modes de fonctionnement : `simulated` et `real`.
 
----
+## 2. Technologies utilisées
 
-## 2. Installation
+| Partie | Technologies |
+|---|---|
+| Frontend | React, Vite, JavaScript, CSS |
+| Backend | Node.js, Express.js |
+| Base de données | MongoDB Atlas |
+| Communication | MQTT, EMQX |
+| Authentification | JWT, bcrypt |
+| Matériel | ESP32, MQ-135, DHT22, LED, buzzer |
+| Tests API | Postman |
+| Versionnement | Git, GitHub |
+
+## 3. Architecture du système
+
+Le projet est organisé en quatre parties principales :
+
+- **Frontend :** interface utilisateur permettant de consulter les mesures, les alertes, les nœuds et le classement des zones.
+- **Backend :** API REST assurant le traitement des données, l'authentification, la gestion des utilisateurs et la communication MQTT.
+- **Database :** stockage des utilisateurs, des mesures, des nœuds, des alertes et des journaux d'audit dans MongoDB.
+- **ESP32 :** dispositif physique chargé de récupérer les données des capteurs et de commander les indicateurs lumineux.
+
+### Communication générale
+
+1. Les capteurs transmettent les mesures à l'ESP32.
+2. L'ESP32 publie les données sur le broker MQTT.
+3. Le backend reçoit et traite les messages MQTT.
+4. Les données sont enregistrées dans MongoDB.
+5. Le frontend récupère les informations depuis l'API REST.
+6. L'utilisateur consulte les résultats et peut envoyer des commandes aux nœuds.
+
+## 4. Prérequis
+
+Avant de commencer, installer :
+
+- Node.js 18 ou supérieur.
+- npm.
+- MongoDB Atlas ou MongoDB local.
+- Git.
+- Un broker MQTT (EMQX).
+- Arduino IDE pour le dispositif ESP32.
+
+## 5. Installation du projet
+
+Cloner le dépôt GitHub :
 
 ```bash
-git clone https://github.com/ferdaousbenhamzaabe-hub/Smart-Air-Quality-Monitoring.git
+git clone <URL_DU_DEPOT>
 cd Smart-Air-Quality-Monitoring
 ```
 
-### Backend
+### Installation du Backend
 
 ```bash
 cd backend
 npm install
-cp .env.example .env
-# Ã©diter .env avec tes vraies valeurs (MONGODB_URI, JWT_SECRET, etc.)
 ```
 
-### Frontend (React)
+Créer le fichier d'environnement :
+
+```bash
+cp .env.example .env
+```
+
+Sous Windows PowerShell, si nécessaire :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Configurer les variables d'environnement dans `backend/.env`.
+
+### Installation du Frontend
 
 ```bash
 cd frontend
 npm install
-npm run dev
 ```
 
----
+## 6. Configuration de l'environnement
 
-## 3. Variables d'environnement (`backend/.env`)
+Le backend utilise les variables suivantes dans `backend/.env` :
 
-Copier depuis `backend/.env.example` :
-
-| Variable | Description | Exemple |
-|---|---|---|
-| `MONGODB_URI` | ChaÃ®ne de connexion MongoDB Atlas | `mongodb+srv://user:pass@air-quality.xxxxx.mongodb.net/smart_air?retryWrites=true&w=majority` |
-| `JWT_SECRET` | Secret de signature JWT | `change_me_avec_un_secret_long_et_aleatoire` |
-| `JWT_EXPIRES_IN` | DurÃ©e de validitÃ© du JWT | `1h` |
-| `PORT` | Port du serveur Express | `5000` |
-| `MQTT_URL` | Broker MQTT (EMQX public) | `mqtt://broker.emqx.io:1883` |
-| `MQTT_TEAM_LEVEL` | Niveau Ã©quipe (prÃ©fixe obligatoire) | `B` |
-| `MQTT_TEAM` | Nom de l'Ã©quipe | `ferdaous-mariam` |
-| `ADMIN_EMAIL` | Email du compte ADMIN (seed) | `admin@smartair.local` |
-| `ADMIN_PASSWORD` | Mot de passe ADMIN (seed) | `Admin123!` |
-| `ADMIN_NAME` | Nom du compte ADMIN | `Admin SmartAir` |
-
-âš ï¸ **Ne jamais commiter `backend/.env`** (il est ignorÃ© par `.gitignore`).
-
----
-
-## 4. Broker MQTT (EMQX public)
-
-- Broker : `broker.emqx.io`
-- Port TCP : `1883` (dÃ©veloppement) Â· Port TLS : `8883`
-- WebSocket : `8083` (`/mqtt`) Â· WSS : `8084` (`/mqtt`)
-- Aucune authentification (broker public de dÃ©veloppement)
-
-### Topics MQTT
-
-PrÃ©fixe obligatoire : `kit-esp32/14/B/ferdaous-mariam/`
-
-| Topic | RÃ´le |
+| Variable | Description |
 |---|---|
-| `kit-esp32/14/B/ferdaous-mariam/telemetry` | Mesures JSON (PM2.5, CO2, temp, humiditÃ©, indice, source, LED) |
-| `kit-esp32/14/B/ferdaous-mariam/command` | Commandes LED/alerte (`GREEN`, `AMBER`, `RED`, `OFF`) |
-| `kit-esp32/14/B/ferdaous-mariam/status` | Statut `online`/`offline` (LWT QoS 1 retain) |
-| `kit-esp32/14/B/ferdaous-mariam/alerts` | Alertes qualitÃ© de l'air |
+| `MONGODB_URI` | Adresse de connexion MongoDB |
+| `JWT_SECRET` | Clé secrète de signature JWT |
+| `JWT_EXPIRES_IN` | Durée de validité du token |
+| `PORT` | Port du serveur backend |
+| `MQTT_URL` | Adresse du broker MQTT |
+| `MQTT_TEAM_LEVEL` | Niveau de l'équipe |
+| `MQTT_TEAM` | Identifiant de l'équipe |
+| `ADMIN_EMAIL` | Adresse email du compte administrateur |
+| `ADMIN_PASSWORD` | Mot de passe administrateur |
+| `ADMIN_NAME` | Nom de l'administrateur |
 
-### Format JSON minimum
+**Important :** ne jamais partager ni pousser le fichier `.env` sur GitHub.
 
-```json
-{
-  "deviceId": "air-node-01",
-  "zone": "Zone A - Salle TP",
-  "timestamp": "2026-01-15T10:30:00Z",
-  "source": "simulated",
-  "temperature": 22.4,
-  "humidity": 48.0,
-  "pm25": 38.5,
-  "co2": 920,
-  "indexLevel": "moyen",
-  "ledState": "AMBER"
-}
-```
+## 7. Lancement du projet
 
-Le champ `source` vaut `"simulated"` (simulateur Node.js) ou `"real"` (ESP32 + capteurs). L'interface affiche clairement cette source.
+### Backend
 
----
-
-## 5. Lancement
-
-### Backend (serveur API + client MQTT)
+Depuis le dossier `backend` :
 
 ```bash
-cd backend
 npm start
 ```
 
-Attendu :
-```text
-[DB] ConnectÃ© Ã  MongoDB Atlas
-[API] Serveur dÃ©marrÃ© sur http://localhost:5000
-[MQTT] Backend connectÃ© Ã  mqtt://broker.emqx.io:1883
-[MQTT] AbonnÃ© Ã  telemetry/status/alerts
-```
+Le serveur API utilise le port `5000` par défaut.
 
-### Seed ADMIN + nÅ“uds de dÃ©monstration
+### Simulateur MQTT
+
+Depuis le dossier `backend` :
 
 ```bash
-node database/seed.js
-```
-
-CrÃ©e :
-- ADMIN `admin@smartair.local` / `Admin123!` (modifiable via `.env`)
-- 3 nÅ“uds : `air-node-01` (Zone A), `air-node-02` (Zone B), `air-node-03` (Zone C)
-
-### Simulateur multi-zones (mode `simulated`, sans ESP32)
-
-```bash
-cd backend
 npm run simulate
 ```
 
-Publie toutes les 5 secondes sur `telemetry` pour les 3 zones, simule des alertes `alerts` et des coupures `offline` (LWT) toutes les ~100 secondes.
+Le simulateur permet de tester le système sans disposer du matériel physique.
 
-### Frontend React
+### Frontend
+
+Depuis le dossier `frontend` :
 
 ```bash
-cd frontend
 npm run dev
 ```
 
----
+L'interface est accessible à l'adresse affichée par Vite, généralement :
 
-## 6. API REST (rÃ©sumÃ©)
+```text
+http://localhost:5173
+```
 
-Toutes les routes (sauf `/api/auth/*` et `/api/health`) exigent :
-`Authorization: Bearer <JWT>`
+## 8. Communication MQTT
 
-| MÃ©thode | Route | RÃ´le |
+Le projet utilise le broker public EMQX :
+
+- Broker : `broker.emqx.io`
+- Port TCP : `1883`
+- Port TLS : `8883`
+- WebSocket : `8083`
+- WSS : `8084`
+
+### Topics MQTT
+
+Préfixe de l'équipe :
+
+`kit-esp32/14/B/ferdaous-mariam/`
+
+| Topic | Description |
+|---|---|
+| `telemetry` | Transmission des mesures environnementales |
+| `command` | Commandes de pilotage des LED |
+| `status` | État de connexion des nœuds |
+| `alerts` | Notifications liées à la qualité de l'air |
+
+### Modes de fonctionnement
+
+- `simulated` : les données sont générées par le simulateur logiciel.
+- `real` : les données proviennent du dispositif ESP32 et de ses capteurs.
+
+## 9. API REST
+
+Les principales routes de l'application sont :
+
+| Méthode | Endpoint | Accès |
 |---|---|---|
 | POST | `/api/auth/register` | Public |
 | POST | `/api/auth/login` | Public |
-| GET | `/api/nodes` | ADMIN/USER |
+| GET | `/api/nodes` | ADMIN / USER |
 | POST | `/api/nodes` | ADMIN |
 | PUT | `/api/nodes/:id` | ADMIN |
 | DELETE | `/api/nodes/:id` | ADMIN |
-| POST | `/api/nodes/:id/command` | ADMIN/USER (propriÃ©taire) |
-| GET | `/api/measurements` | ADMIN/USER (`?from=&to=&deviceId=&zone=&limit=`) |
-| GET | `/api/measurements/latest` | ADMIN/USER (derniÃ¨re mesure par deviceId) |
-| GET | `/api/zones/ranking` | ADMIN/USER (classement + recommandations) |
-| GET | `/api/zones/distribution` | ADMIN/USER (`$bucket` PM2.5) |
-| GET | `/api/zones/summary` | ADMIN/USER (`$group` zone + indexLevel) |
-| GET | `/api/alerts` | ADMIN/USER |
+| GET | `/api/measurements` | ADMIN / USER |
+| GET | `/api/measurements/latest` | ADMIN / USER |
+| GET | `/api/zones/ranking` | ADMIN / USER |
+| GET | `/api/zones/distribution` | ADMIN / USER |
+| GET | `/api/zones/summary` | ADMIN / USER |
+| GET | `/api/alerts` | ADMIN / USER |
 | PUT | `/api/alerts/:id/ack` | ADMIN |
 | GET | `/api/audit` | ADMIN |
 
-Collection Postman : `documentation/smart-air.postman_collection.json`.
-
----
-
-## 7. Structure du projet
+Les routes protégées nécessitent un token JWT dans l'en-tête :
 
 ```text
-smart-project/
-â”œâ”€â”€ esp32/
-â”‚   â”œâ”€â”€ src/main.ino
-â”‚   â”œâ”€â”€ config/
-â”‚   â””â”€â”€ README.md                # topics, JSON, LWT, mode simulation
-â”œâ”€â”€ backend/
-â”‚   â”œâ”€â”€ src/{config,models,controllers,routes,services,middleware,mqtt}/
-â”‚   â”œâ”€â”€ server.js
-â”‚   â”œâ”€â”€ .env.example
-â”‚   â””â”€â”€ package.json
-â”œâ”€â”€ frontend/
-â”‚   â”œâ”€â”€ src/{components,pages,services,contexts}/
-â”‚   â”œâ”€â”€ App.jsx
-â”‚   â””â”€â”€ package.json
-â”œâ”€â”€ database/
-â”‚   â”œâ”€â”€ collections-et-index.md
-â”‚   â”œâ”€â”€ seed.js
-â”‚   â””â”€â”€ documentation.md
-â”œâ”€â”€ documentation/
-â”‚   â”œâ”€â”€ rapports/
-â”‚   â”œâ”€â”€ diagrammes/              # 6 diagrammes PNG + sources PlantUML
-â”‚   â”œâ”€â”€ photos-prototype/
-â”‚   â””â”€â”€ smart-air.postman_collection.json
-â””â”€â”€ README.md
+Authorization: Bearer <JWT>
 ```
 
----
+La collection Postman est disponible dans :
 
-## 8. RÃ¨gles mÃ©tier
+`documentation/smart-air.postman_collection.json`
 
-### Indice pÃ©dagogique (`bon` / `moyen` / `mauvais`)
+## 10. Structure du projet
 
-DÃ©fini par nÅ“ud selon ses seuils (`pm25GoodMax`, `pm25ModerateMax`, `co2GoodMax`, `co2ModerateMax`) :
-
-- `bon` : PM2.5 â‰¤ `pm25GoodMax` ET CO2 â‰¤ `co2GoodMax`
-- `moyen` : PM2.5 â‰¤ `pm25ModerateMax` ET CO2 â‰¤ `co2ModerateMax`
-- `mauvais` : au-delÃ 
-
-### LED associÃ©e
-- `bon` â†’ `GREEN`
-- `moyen` â†’ `AMBER`
-- `mauvais` â†’ `RED`
-- `OFF` â†’ commande manuelle
-
-### Recommandations d'aÃ©ration
-- QualitÃ© bonne : aucune action requise
-- QualitÃ© moyenne : aÃ©ration ponctuelle 10 min
-- QualitÃ© mauvaise : aÃ©ration renforcÃ©e immÃ©diate et vÃ©rification de la ventilation
-
----
-
-## 9. SÃ©curitÃ©
-
-- Mots de passe hashÃ©s avec **bcrypt** (`saltRounds = 10`)
-- **JWT** avec expiration courte (`1h`) payload `{ userId, role }`
-- Middleware `auth` (JWT) et `authorize(role)`
-- ContrÃ´le de propriÃ©tÃ© : un `USER` ne peut commander que ses nÅ“uds (sinon `403`)
-- Journal d'audit (`audit_logs`) pour les actions sensibles
-- `.env` hors Git (`.gitignore`)
-
----
-
-## 10. BinÃ´me
-
-- Membre 1 : Ferdaous
-- Membre 2 : Mariam
+```text
+Smart-Air-Quality-Monitoring/
+├── .gitignore
+├── README.md
+├── backend/
+│   ├── .env.example
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── server.js
+│   └── src/
+│       ├── config/
+│       ├── controllers/
+│       ├── middleware/
+│       ├── models/
+│       ├── routes/
+│       └── services/
+├── database/
+│   ├── collections-et-index.md
+│   ├── documentation.md
+│   └── seed.js
+├── documentation/
+│   ├── diagrammes/
+│   └── smart-air.postman_collection.json
+├── esp32/
+│   ├── README.md
+│   ├── README_TESTS.md
+│   └── src/
+│       └── main.ino
+└── frontend/
+    ├── public/
+    ├── src/
+    │   ├── assets/
+    │   ├── components/
+    │   ├── contexts/
+    │   ├── pages/
+    │   │   └── admin/
+    │   └── services/
+    ├── .gitignore
+    ├── index.html
+    ├── package.json
+    └── vite.config.js
 ```
 
-Sauvegarde (`Ctrl + S`), puis commit + push :
+## 11. Sécurité
 
-```bash
-cd ~/Smart-Air-Quality-Monitoring
-git add README.md
-git commit -m "docs(readme): README complet (installation, env, MQTT, API, structure, sÃ©curitÃ©)"
-git push origin main
-```
+Le système intègre plusieurs mécanismes de sécurité :
+
+- Hachage des mots de passe avec bcrypt.
+- Authentification par JWT.
+- Gestion des rôles ADMIN et USER.
+- Protection des routes avec middleware d'authentification.
+- Vérification des droits d'accès aux nœuds.
+- Journalisation des actions sensibles.
+- Protection des variables d'environnement.
+
+## 12. Documentation
+
+Les documents complémentaires sont organisés dans les dossiers suivants :
+
+- `documentation/diagrammes/` : diagrammes UML et architecture du système.
+- `documentation/rapports/` : rapports fonctionnel, conceptuel et technique.
+- `documentation/photos-prototype/` : photographies du prototype.
+- `database/` : documentation de la base MongoDB et des index.
+- `esp32/` : documentation du dispositif et des tests matériels.
+
+## 13. Équipe du projet
+
+**Équipe B — Sujet 14**
+
+- Ferdaous Benhamza abe
+- Maryam Laftit
+
+**Projet : Smart Air Quality Monitoring**
